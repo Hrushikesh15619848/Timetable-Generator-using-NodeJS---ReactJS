@@ -1,345 +1,456 @@
+require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
-const fs = require('fs');
-const path = require('path');
+const mysql   = require('mysql2/promise');
+const path    = require('path');
+const fs      = require('fs');
 
-const app = express();
+const app  = express();
 const PORT = process.env.PORT || 3000;
-const DB_PATH = path.join(__dirname, 'data', 'db.json');
 
-// Middleware
-app.use(cors());
+// ── Database connection pool ──────────────────────────────────────────────────
+const DB_NAME = process.env.DB_NAME || 'school_timetable';
+
+const db = mysql.createPool({
+  host:               process.env.DB_HOST     || '127.0.0.1',
+  port:               parseInt(process.env.DB_PORT || '3306', 10),
+  user:               process.env.DB_USER     || 'root',
+  password:           process.env.DB_PASSWORD || '',
+  database:           DB_NAME,
+  waitForConnections: true,
+  connectionLimit:    10,
+  queueLimit:         0,
+});
+
+// Shorthand query helper
+async function q(sql, params = []) {
+  const [rows] = await db.execute(sql, params);
+  return rows;
+}
+
+// ── Unique ID generator ───────────────────────────────────────────────────────
+function uid(prefix = 'id') {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+}
+
+// ── Schema initialisation ─────────────────────────────────────────────────────
+async function initDB() {
+  // Step 1: Create the database if it doesn't exist (connect without DB)
+  const bootstrap = await mysql.createConnection({
+    host:     process.env.DB_HOST     || '127.0.0.1',
+    port:     parseInt(process.env.DB_PORT || '3306', 10),
+    user:     process.env.DB_USER     || 'root',
+    password: process.env.DB_PASSWORD || '',
+  });
+  await bootstrap.query(
+    `CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+  );
+  await bootstrap.end();
+  console.log(`✅ Database "${DB_NAME}" ready.`);
+
+  // Step 2: Create tables using the pool (which is now connected to the DB)
+  const tableSQL = [
+    `CREATE TABLE IF NOT EXISTS periods (
+      id         VARCHAR(32)  PRIMARY KEY,
+      name       VARCHAR(100) NOT NULL,
+      start_time VARCHAR(8)   NOT NULL,
+      end_time   VARCHAR(8)   NOT NULL,
+      is_break   TINYINT(1)   NOT NULL DEFAULT 0,
+      sort_order INT          NOT NULL DEFAULT 0
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+    `CREATE TABLE IF NOT EXISTS sections (
+      id   VARCHAR(32) PRIMARY KEY,
+      name VARCHAR(20) NOT NULL UNIQUE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+    `CREATE TABLE IF NOT EXISTS classes (
+      id      VARCHAR(32)  PRIMARY KEY,
+      name    VARCHAR(100) NOT NULL,
+      section VARCHAR(20)  NOT NULL,
+      UNIQUE KEY uq_class_section (name, section)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+    `CREATE TABLE IF NOT EXISTS subjects (
+      id   VARCHAR(32)  PRIMARY KEY,
+      name VARCHAR(100) NOT NULL UNIQUE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+    `CREATE TABLE IF NOT EXISTS teachers (
+      id   VARCHAR(32)  PRIMARY KEY,
+      name VARCHAR(150) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+    `CREATE TABLE IF NOT EXISTS allotments (
+      id               VARCHAR(32)  PRIMARY KEY,
+      teacher_id       VARCHAR(32)  NOT NULL,
+      class_id         VARCHAR(32)  NOT NULL,
+      subject          VARCHAR(100) NOT NULL,
+      periods_per_week INT          NOT NULL DEFAULT 1,
+      FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE,
+      FOREIGN KEY (class_id)   REFERENCES classes(id)  ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+    `CREATE TABLE IF NOT EXISTS timetable (
+      id         VARCHAR(32)  PRIMARY KEY,
+      class_id   VARCHAR(32)  NOT NULL,
+      teacher_id VARCHAR(32)  NOT NULL,
+      subject    VARCHAR(100) NOT NULL,
+      period_id  VARCHAR(32)  NOT NULL,
+      day        INT          NOT NULL,
+      FOREIGN KEY (class_id)   REFERENCES classes(id)  ON DELETE CASCADE,
+      FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE,
+      FOREIGN KEY (period_id)  REFERENCES periods(id)  ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  ];
+
+  for (const stmt of tableSQL) {
+    await db.query(stmt);
+  }
+  console.log('✅ All tables ready.');
+}
+
+// ── Middleware ────────────────────────────────────────────────────────────────
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Helper functions to read/write JSON database
-function readDatabase() {
+// ════════════════════════════════════════════════════════════════════════════
+//  GET /api/data  — full snapshot for the React frontend
+// ════════════════════════════════════════════════════════════════════════════
+app.get('/api/data', async (req, res) => {
   try {
-    if (!fs.existsSync(DB_PATH)) {
-      const initialDb = { periods: [], classes: [], teachers: [], allotments: [], timetable: [] };
-      fs.writeFileSync(DB_PATH, JSON.stringify(initialDb, null, 2));
-      return initialDb;
-    }
-    const raw = fs.readFileSync(DB_PATH, 'utf8');
-    return JSON.parse(raw);
+    const [periods, sections, classes, subjects, teachers, allotments, timetable] = await Promise.all([
+      q('SELECT id, name, start_time AS startTime, end_time AS endTime, is_break AS isBreak FROM periods ORDER BY sort_order'),
+      q('SELECT id, name FROM sections ORDER BY name'),
+      q('SELECT id, name, section FROM classes ORDER BY name, section'),
+      q('SELECT id, name FROM subjects ORDER BY name'),
+      q('SELECT id, name FROM teachers ORDER BY name'),
+      q('SELECT id, teacher_id AS teacherId, class_id AS classId, subject, periods_per_week AS periodsPerWeek FROM allotments'),
+      q('SELECT id, class_id AS classId, teacher_id AS teacherId, subject, period_id AS periodId, day FROM timetable'),
+    ]);
+
+    // Convert mysql TINYINT to JS boolean for isBreak
+    periods.forEach(p => { p.isBreak = !!p.isBreak; });
+
+    res.json({ periods, sections, classes, subjects, teachers, allotments, timetable });
   } catch (err) {
-    console.error('Error reading database:', err);
-    return { periods: [], classes: [], teachers: [], allotments: [], timetable: [] };
+    console.error(err);
+    res.status(500).json({ error: 'Failed to read database.' });
   }
-}
-
-function writeDatabase(data) {
-  try {
-    fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), 'utf8');
-    return true;
-  } catch (err) {
-    console.error('Error writing database:', err);
-    return false;
-  }
-}
-
-// APIs
-
-// 1. Get entire database
-app.get('/api/data', (req, res) => {
-  const db = readDatabase();
-  res.json(db);
 });
 
-// 2. Setup Periods list
-app.post('/api/periods', (req, res) => {
-  const db = readDatabase();
+// ════════════════════════════════════════════════════════════════════════════
+//  PERIODS
+// ════════════════════════════════════════════════════════════════════════════
+app.post('/api/periods', async (req, res) => {
   const { periods } = req.body;
-
-  if (!Array.isArray(periods)) {
-    return res.status(400).json({ error: 'Periods list must be an array.' });
-  }
-
-  // Validate periods format
+  if (!Array.isArray(periods)) return res.status(400).json({ error: 'Periods must be an array.' });
   for (let i = 0; i < periods.length; i++) {
     const p = periods[i];
-    if (!p.name || !p.startTime || !p.endTime) {
-      return res.status(400).json({ error: `Period at index ${i} is missing name, startTime, or endTime.` });
+    if (!p.name || !p.startTime || !p.endTime)
+      return res.status(400).json({ error: `Period ${i} is missing required fields.` });
+  }
+  try {
+    await db.query('DELETE FROM timetable');
+    await db.query('DELETE FROM periods');
+    for (let i = 0; i < periods.length; i++) {
+      const p  = periods[i];
+      const id = p.id || uid('p');
+      await q(
+        'INSERT INTO periods (id, name, start_time, end_time, is_break, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+        [id, p.name.trim(), p.startTime.trim(), p.endTime.trim(), p.isBreak ? 1 : 0, i]
+      );
     }
-  }
-
-  db.periods = periods.map((p, idx) => ({
-    id: p.id || 'p' + (idx + 1),
-    name: p.name.trim(),
-    startTime: p.startTime.trim(),
-    endTime: p.endTime.trim(),
-    isBreak: !!p.isBreak
-  }));
-
-  // Clean timetable slots that references deleted period IDs
-  const activePeriodIds = db.periods.map(p => p.id);
-  db.timetable = db.timetable.filter(slot => activePeriodIds.includes(slot.periodId));
-
-  if (writeDatabase(db)) {
-    res.json({ success: true, periods: db.periods });
-  } else {
-    res.status(500).json({ error: 'Failed to write periods to database.' });
+    const saved = await q('SELECT id, name, start_time AS startTime, end_time AS endTime, is_break AS isBreak FROM periods ORDER BY sort_order');
+    saved.forEach(p => { p.isBreak = !!p.isBreak; });
+    res.json({ success: true, periods: saved });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to save periods.' });
   }
 });
 
-// 3. Class Master Setup & CRUD
-app.post('/api/classes', (req, res) => {
-  const db = readDatabase();
-  const { name, section } = req.body;
-  
-  if (!name || name.trim() === '' || !section || section.trim() === '') {
-    return res.status(400).json({ error: 'Class name and section are required.' });
-  }
-  
-  const className = name.trim();
-  const classSec = section.trim().toUpperCase();
-
-  const exists = db.classes.find(
-    c => c.name.toLowerCase() === className.toLowerCase() && c.section.toLowerCase() === classSec.toLowerCase()
-  );
-  if (exists) {
-    return res.status(400).json({ error: `Class ${className}-${classSec} already exists.` });
-  }
-
-  const newClass = {
-    id: 'c_' + Date.now() + '_' + Math.random().toString(36).substr(2, 3),
-    name: className,
-    section: classSec
-  };
-  db.classes.push(newClass);
-  writeDatabase(db);
-  res.json(newClass);
+// ════════════════════════════════════════════════════════════════════════════
+//  SECTIONS
+// ════════════════════════════════════════════════════════════════════════════
+app.get('/api/sections', async (req, res) => {
+  try { res.json(await q('SELECT id, name FROM sections ORDER BY name')); }
+  catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-app.delete('/api/classes/:id', (req, res) => {
-  const db = readDatabase();
-  const id = req.params.id;
-  
-  db.classes = db.classes.filter(c => c.id !== id);
-  // Cascade delete allotments and timetable slots matching class
-  db.allotments = db.allotments.filter(a => a.classId !== id);
-  db.timetable = db.timetable.filter(t => t.classId !== id);
-  
-  writeDatabase(db);
-  res.json({ success: true });
-});
-
-// 4. Teachers Master CRUD
-app.post('/api/teachers', (req, res) => {
-  const db = readDatabase();
+app.post('/api/sections', async (req, res) => {
   const { name } = req.body;
-
-  if (!name || name.trim() === '') {
-    return res.status(400).json({ error: 'Teacher name is required.' });
+  if (!name?.trim()) return res.status(400).json({ error: 'Section name is required.' });
+  const sName = name.trim().toUpperCase();
+  try {
+    if ((await q('SELECT id FROM sections WHERE name = ?', [sName])).length)
+      return res.status(400).json({ error: `Section "${sName}" already exists.` });
+    const id = uid('sec');
+    await q('INSERT INTO sections (id, name) VALUES (?, ?)', [id, sName]);
+    res.json({ id, name: sName });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to save section.' });
   }
-
-  const newTeacher = {
-    id: 't_' + Date.now() + '_' + Math.random().toString(36).substr(2, 3),
-    name: name.trim()
-  };
-  db.teachers.push(newTeacher);
-  writeDatabase(db);
-  res.json(newTeacher);
 });
 
-app.delete('/api/teachers/:id', (req, res) => {
-  const db = readDatabase();
-  const id = req.params.id;
-  
-  db.teachers = db.teachers.filter(t => t.id !== id);
-  // Cascade delete allotments and timetable slots matching teacher
-  db.allotments = db.allotments.filter(a => a.teacherId !== id);
-  db.timetable = db.timetable.filter(t => t.teacherId !== id);
-  
-  writeDatabase(db);
-  res.json({ success: true });
+app.delete('/api/sections/:id', async (req, res) => {
+  try {
+    const rows = await q('SELECT name FROM sections WHERE id = ?', [req.params.id]);
+    if (rows.length) {
+      // Delete classes with this section (FK cascade removes allotments + timetable)
+      await q('DELETE FROM classes WHERE section = ?', [rows[0].name]);
+    }
+    await q('DELETE FROM sections WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to delete section.' });
+  }
 });
 
-// 5. Subject Allotment CRUD
-app.post('/api/allotments', (req, res) => {
-  const db = readDatabase();
+// ════════════════════════════════════════════════════════════════════════════
+//  CLASSES
+// ════════════════════════════════════════════════════════════════════════════
+app.post('/api/classes', async (req, res) => {
+  const { name, sections } = req.body;
+  if (!name?.trim()) return res.status(400).json({ error: 'Class name is required.' });
+  if (!Array.isArray(sections) || sections.length === 0)
+    return res.status(400).json({ error: 'Select at least one section.' });
+
+  const className = name.trim();
+  const created = [], skipped = [];
+  try {
+    for (const sec of sections) {
+      const sName = sec.trim().toUpperCase();
+      const exists = await q('SELECT id FROM classes WHERE name = ? AND section = ?', [className, sName]);
+      if (exists.length) { skipped.push(sName); continue; }
+      const id = uid('c');
+      await q('INSERT INTO classes (id, name, section) VALUES (?, ?, ?)', [id, className, sName]);
+      created.push({ id, name: className, section: sName });
+    }
+    res.json({ success: true, created, skipped });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to save class.' });
+  }
+});
+
+app.delete('/api/classes/:id', async (req, res) => {
+  try {
+    await q('DELETE FROM classes WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to delete class.' });
+  }
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+//  SUBJECTS
+// ════════════════════════════════════════════════════════════════════════════
+app.get('/api/subjects', async (req, res) => {
+  try { res.json(await q('SELECT id, name FROM subjects ORDER BY name')); }
+  catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/subjects', async (req, res) => {
+  const { name } = req.body;
+  if (!name?.trim()) return res.status(400).json({ error: 'Subject name is required.' });
+  const sName = name.trim();
+  try {
+    if ((await q('SELECT id FROM subjects WHERE LOWER(name) = LOWER(?)', [sName])).length)
+      return res.status(400).json({ error: `Subject "${sName}" already exists.` });
+    const id = uid('sub');
+    await q('INSERT INTO subjects (id, name) VALUES (?, ?)', [id, sName]);
+    res.json({ id, name: sName });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to save subject.' });
+  }
+});
+
+app.delete('/api/subjects/:id', async (req, res) => {
+  try {
+    await q('DELETE FROM subjects WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to delete subject.' });
+  }
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+//  TEACHERS
+// ════════════════════════════════════════════════════════════════════════════
+app.post('/api/teachers', async (req, res) => {
+  const { name } = req.body;
+  if (!name?.trim()) return res.status(400).json({ error: 'Teacher name is required.' });
+  try {
+    const id = uid('t');
+    await q('INSERT INTO teachers (id, name) VALUES (?, ?)', [id, name.trim()]);
+    res.json({ id, name: name.trim() });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to save teacher.' });
+  }
+});
+
+app.delete('/api/teachers/:id', async (req, res) => {
+  try {
+    await q('DELETE FROM teachers WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to delete teacher.' });
+  }
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+//  ALLOTMENTS
+// ════════════════════════════════════════════════════════════════════════════
+app.post('/api/allotments', async (req, res) => {
   const { teacherId, classId, subject, periodsPerWeek } = req.body;
-
-  if (!teacherId || !classId || !subject || !periodsPerWeek) {
-    return res.status(400).json({ error: 'All fields (Teacher, Class, Subject, Periods/Week) are required.' });
-  }
-
-  const slotsCount = parseInt(periodsPerWeek, 10);
-  if (isNaN(slotsCount) || slotsCount < 1 || slotsCount > 25) {
-    return res.status(400).json({ error: 'Periods per week must be a number between 1 and 25.' });
-  }
-
-  // Check if allotment already exists for the same teacher + class + subject
-  const exists = db.allotments.find(
-    a => a.teacherId === teacherId && a.classId === classId && a.subject.toLowerCase() === subject.trim().toLowerCase()
-  );
-  if (exists) {
-    exists.periodsPerWeek = slotsCount; // Update hours
-  } else {
-    db.allotments.push({
-      id: 'a_' + Date.now() + '_' + Math.random().toString(36).substr(2, 3),
-      teacherId,
-      classId,
-      subject: subject.trim(),
-      periodsPerWeek: slotsCount
-    });
-  }
-
-  writeDatabase(db);
-  res.json({ success: true, allotments: db.allotments });
-});
-
-app.delete('/api/allotments/:id', (req, res) => {
-  const db = readDatabase();
-  const id = req.params.id;
-  
-  db.allotments = db.allotments.filter(a => a.id !== id);
-  // Note: We don't necessarily delete scheduled slots. Next generation will overwrite it anyway.
-  writeDatabase(db);
-  res.json({ success: true });
-});
-
-// 6. Timetable Generator Algorithm
-app.post('/api/generate', (req, res) => {
-  const db = readDatabase();
-  
-  const activePeriods = db.periods.filter(p => !p.isBreak);
-  const days = [1, 2, 3, 4, 5, 6]; // Mon to Sat
-
-  if (activePeriods.length === 0) {
-    return res.status(400).json({ error: 'Cannot generate timetable without defining non-break periods first.' });
-  }
-
-  // Build the allotment slot items pool
-  const pool = [];
-  db.allotments.forEach(allot => {
-    for (let i = 0; i < allot.periodsPerWeek; i++) {
-      pool.push({
-        classId: allot.classId,
-        teacherId: allot.teacherId,
-        subject: allot.subject,
-        allotmentId: allot.id
-      });
+  if (!teacherId || !classId || !subject || !periodsPerWeek)
+    return res.status(400).json({ error: 'All fields are required.' });
+  const slots = parseInt(periodsPerWeek, 10);
+  if (isNaN(slots) || slots < 1 || slots > 25)
+    return res.status(400).json({ error: 'Periods per week must be 1–25.' });
+  try {
+    const existing = await q(
+      'SELECT id FROM allotments WHERE teacher_id=? AND class_id=? AND LOWER(subject)=LOWER(?)',
+      [teacherId, classId, subject.trim()]
+    );
+    if (existing.length) {
+      await q('UPDATE allotments SET periods_per_week=? WHERE id=?', [slots, existing[0].id]);
+    } else {
+      const id = uid('a');
+      await q(
+        'INSERT INTO allotments (id, teacher_id, class_id, subject, periods_per_week) VALUES (?, ?, ?, ?, ?)',
+        [id, teacherId, classId, subject.trim(), slots]
+      );
     }
-  });
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to save allotment.' });
+  }
+});
 
-  // Sort allotment pool by constraint density (Most Constrained Variables first)
-  // We prioritize classes and teachers with the highest total scheduled hours
-  const classLoads = {};
-  const teacherLoads = {};
-  pool.forEach(item => {
-    classLoads[item.classId] = (classLoads[item.classId] || 0) + 1;
-    teacherLoads[item.teacherId] = (teacherLoads[item.teacherId] || 0) + 1;
-  });
+app.delete('/api/allotments/:id', async (req, res) => {
+  try {
+    await q('DELETE FROM allotments WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to delete allotment.' });
+  }
+});
 
-  pool.sort((a, b) => {
-    const scoreA = classLoads[a.classId] + teacherLoads[a.teacherId];
-    const scoreB = classLoads[b.classId] + teacherLoads[b.teacherId];
-    return scoreB - scoreA;
-  });
+// ════════════════════════════════════════════════════════════════════════════
+//  TIMETABLE GENERATOR
+// ════════════════════════════════════════════════════════════════════════════
+app.post('/api/generate', async (req, res) => {
+  try {
+    const allPeriods = await q('SELECT id, name, is_break AS isBreak FROM periods ORDER BY sort_order');
+    allPeriods.forEach(p => { p.isBreak = !!p.isBreak; });
+    const activePeriods = allPeriods.filter(p => !p.isBreak);
+    const allotments    = await q(
+      'SELECT teacher_id AS teacherId, class_id AS classId, subject, periods_per_week AS periodsPerWeek FROM allotments'
+    );
+    const classes  = await q('SELECT id, name FROM classes');
+    const teachers = await q('SELECT id, name FROM teachers');
 
-  const timetable = [];
-  const unscheduled = [];
+    if (activePeriods.length === 0)
+      return res.status(400).json({ error: 'Configure non-break periods first.' });
 
-  // Helper clash checks
-  function hasClash(classId, teacherId, day, periodId, subject) {
-    // Class clash - is class already busy at this day and period?
-    const classBusy = timetable.find(slot => slot.classId === classId && slot.day === day && slot.periodId === periodId);
-    if (classBusy) return true;
+    const DAYS = [1, 2, 3, 4, 5, 6]; // Mon–Sat
 
-    // Teacher clash - is teacher already busy at this day and period?
-    const teacherBusy = timetable.find(slot => slot.teacherId === teacherId && slot.day === day && slot.periodId === periodId);
-    if (teacherBusy) return true;
-
-    // Subject frequency balance check (soft constraint):
-    // Try to avoid scheduling the same subject for a class twice on the same day, unless total occurrences > 5
-    const totalSubjectLoad = pool.filter(x => x.classId === classId && x.subject === subject).length;
-    if (totalSubjectLoad <= 5) {
-      const timesScheduledToday = timetable.filter(slot => slot.classId === classId && slot.day === day && slot.subject === subject).length;
-      if (timesScheduledToday >= 1) {
-        return true;
+    // Expand allotments into individual slots to schedule
+    const workload = [];
+    allotments.forEach(a => {
+      for (let i = 0; i < a.periodsPerWeek; i++) {
+        workload.push({ classId: a.classId, teacherId: a.teacherId, subject: a.subject });
       }
-    }
+    });
 
-    return false;
-  }
+    // Most-constrained-first sort
+    const cLoad = {}, tLoad = {};
+    workload.forEach(w => {
+      cLoad[w.classId]   = (cLoad[w.classId]   || 0) + 1;
+      tLoad[w.teacherId] = (tLoad[w.teacherId]  || 0) + 1;
+    });
+    workload.sort((a, b) =>
+      (cLoad[b.classId] + tLoad[b.teacherId]) - (cLoad[a.classId] + tLoad[a.teacherId])
+    );
 
-  // Iterate over required slot items
-  pool.forEach(item => {
-    let placed = false;
+    const scheduled   = [];
+    const unscheduled = [];
 
-    // Pass 1: Strict allocation (avoids double subjects on same day)
-    for (const day of days) {
-      for (const period of activePeriods) {
-        if (!hasClash(item.classId, item.teacherId, day, period.id, item.subject)) {
-          timetable.push({
-            id: 'slot_' + Math.random().toString(36).substr(2, 9),
-            classId: item.classId,
-            teacherId: item.teacherId,
-            subject: item.subject,
-            periodId: period.id,
-            day: day
-          });
-          placed = true;
-          break;
+    function hasClash(classId, teacherId, day, periodId, subject, strict) {
+      if (scheduled.find(s => s.classId === classId && s.day === day && s.periodId === periodId)) return true;
+      if (scheduled.find(s => s.teacherId === teacherId && s.day === day && s.periodId === periodId)) return true;
+      if (strict) {
+        const totalLoad = workload.filter(w => w.classId === classId && w.subject === subject).length;
+        if (totalLoad <= 5) {
+          if (scheduled.filter(s => s.classId === classId && s.day === day && s.subject === subject).length >= 1)
+            return true;
         }
       }
-      if (placed) break;
+      return false;
     }
 
-    // Pass 2: Relaxed allocation (allow double subject per day if we couldn't place it)
-    if (!placed) {
-      for (const day of days) {
-        for (const period of activePeriods) {
-          const classBusy = timetable.find(slot => slot.classId === item.classId && slot.day === day && slot.periodId === period.id);
-          const teacherBusy = timetable.find(slot => slot.teacherId === item.teacherId && slot.day === day && slot.periodId === period.id);
-          
-          if (!classBusy && !teacherBusy) {
-            timetable.push({
-              id: 'slot_' + Math.random().toString(36).substr(2, 9),
-              classId: item.classId,
-              teacherId: item.teacherId,
-              subject: item.subject,
-              periodId: period.id,
-              day: day
-            });
-            placed = true;
-            break;
+    for (const item of workload) {
+      let placed = false;
+      for (const strict of [true, false]) {
+        for (const day of DAYS) {
+          for (const period of activePeriods) {
+            if (!hasClash(item.classId, item.teacherId, day, period.id, item.subject, strict)) {
+              scheduled.push({
+                id: uid('slot'),
+                classId: item.classId, teacherId: item.teacherId,
+                subject: item.subject, periodId: period.id, day,
+              });
+              placed = true;
+              break;
+            }
           }
+          if (placed) break;
         }
         if (placed) break;
       }
+      if (!placed) {
+        unscheduled.push({
+          class:   classes.find(c => c.id === item.classId)?.name   || item.classId,
+          teacher: teachers.find(t => t.id === item.teacherId)?.name || item.teacherId,
+          subject: item.subject,
+        });
+      }
     }
 
-    if (!placed) {
-      // Find names for detailed report warning
-      const className = db.classes.find(c => c.id === item.classId)?.name || item.classId;
-      const teacherName = db.teachers.find(t => t.id === item.teacherId)?.name || item.teacherId;
-      unscheduled.push({
-        class: className,
-        teacher: teacherName,
-        subject: item.subject
-      });
+    // Persist generated schedule
+    await db.query('DELETE FROM timetable');
+    for (const slot of scheduled) {
+      await q(
+        'INSERT INTO timetable (id, class_id, teacher_id, subject, period_id, day) VALUES (?, ?, ?, ?, ?, ?)',
+        [slot.id, slot.classId, slot.teacherId, slot.subject, slot.periodId, slot.day]
+      );
     }
-  });
 
-  // Save the generated timetable back to DB
-  db.timetable = timetable;
-  writeDatabase(db);
-
-  res.json({
-    success: true,
-    timetable: db.timetable,
-    unscheduledCount: unscheduled.length,
-    unscheduledList: unscheduled
-  });
+    res.json({ success: true, unscheduledCount: unscheduled.length, unscheduledList: unscheduled });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
 });
 
-// Serve frontend for SPA paths
+// SPA fallback
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.listen(PORT, () => {
-  console.log(`ChronosClass backend server is running on http://localhost:${PORT}`);
-});
+// ── Start server ──────────────────────────────────────────────────────────────
+initDB()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`🚀 ChronosClass running on http://localhost:${PORT}`);
+      console.log(`   MySQL → ${process.env.DB_HOST}:${process.env.DB_PORT} / ${process.env.DB_NAME}`);
+    });
+  })
+  .catch(err => {
+    console.error('❌ DB init failed:', err.message);
+    process.exit(1);
+  });
