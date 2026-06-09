@@ -1,0 +1,500 @@
+{
+  "periods": [
+    {
+      "id": "p1",
+      "name": "1st Period",
+      "startTime": "08:00",
+      "endTime": "08:30",
+      "isBreak": false
+    },
+    {
+      "id": "p2",
+      "name": "2nd Period",
+      "startTime": "08:30",
+      "endTime": "09:00",
+      "isBreak": false
+    },
+    {
+      "id": "p3",
+      "name": "Short Break",
+      "startTime": "09:00",
+      "endTime": "09:15",
+      "isBreak": true
+    },
+    {
+      "id": "p4",
+      "name": "3rd Period",
+      "startTime": "09:15",
+      "endTime": "09:45",
+      "isBreak": false
+    },
+    {
+      "id": "p5",
+      "name": "4th Period",
+      "startTime": "09:45",
+      "endTime": "10:15",
+      "isBreak": false
+    },
+    {
+      "id": "p6",
+      "name": "Interval",
+      "startTime": "10:15",
+      "endTime": "10:45",
+      "isBreak": true
+    },
+    {
+      "id": "p7",
+      "name": "5th Period",
+      "startTime": "10:45",
+      "endTime": "11:15",
+      "isBreak": false
+    },
+    {
+      "id": "p8",
+      "name": "6th Period",
+      "startTime": "11:15",
+      "endTime": "11:45",
+      "isBreak": false
+    },
+    {
+      "id": "p9",
+      "name": "7th Period",
+      "startTime": "11:45",
+      "endTime": "12:15",
+      "isBreak": false
+    },
+    {
+      "id": "p10",
+      "name": "8th Period",
+      "startTime": "12:15",
+      "endTime": "12:45",
+      "isBreak": false
+    }
+  ],
+  "classes": [
+    {
+      "id": "c1",
+      "name": "Grade 9",
+      "section": "A"
+    },
+    {
+      "id": "c2",
+      "name": "Grade 9",
+      "section": "B"
+    },
+    {
+      "id": "c3",
+      "name": "Grade 10",
+      "section": "A"
+    },
+    {
+      "id": "c_1780986571434_8kr",
+      "name": "Grade 10",
+      "section": "B"
+    }
+  ],
+  "teachers": [
+    {
+      "id": "t1",
+      "name": "Dr. Sarah Jenkins"
+    },
+    {
+      "id": "t2",
+      "name": "Prof. David Miller"
+    },
+    {
+      "id": "t3",
+      "name": "Ms. Elena Rostova"
+    },
+    {
+      "id": "t4",
+      "name": "Mr. James Wilson"
+    },
+    {
+      "id": "t_1780986593680_ae9",
+      "name": "Mrs. Clara Higgins"
+    },
+    {
+      "id": "t_1780988795564_f1w",
+      "name": "Ms. Jasmine"
+    }
+  ],
+  "allotments": [
+    {
+      "id": "a1",
+      "teacherId": "t1",
+      "classId": "c1",
+      "subject": "Mathematics",
+      "periodsPerWeek": 4
+    },
+    {
+      "id": "a2",
+      "teacherId": "t1",
+      "classId": "c2",
+      "subject": "Mathematics",
+      "periodsPerWeek": 4
+    },
+    {
+      "id": "a3",
+      "teacherId": "t2",
+      "classId": "c1",
+      "subject": "Physics",
+      "periodsPerWeek": 3
+    },
+    {
+      "id": "a4",
+      "teacherId": "t2",
+      "classId": "c3",
+      "subject": "Physics",
+      "periodsPerWeek": 3
+    },
+    {
+      "id": "a5",
+      "teacherId": "t3",
+      "classId": "c2",
+      "subject": "Chemistry",
+      "periodsPerWeek": 3
+    },
+    {
+      "id": "a6",
+      "teacherId": "t3",
+      "classId": "c3",
+      "subject": "Chemistry",
+      "periodsPerWeek": 3
+    },
+    {
+      "id": "a7",
+      "teacherId": "t4",
+      "classId": "c1",
+      "subject": "English",
+      "periodsPerWeek": 4
+    },
+    {
+      "id": "a8",
+      "teacherId": "t4",
+      "classId": "c2",
+      "subject": "English",
+      "periodsPerWeek": 4
+    },
+    {
+      "id": "a_1780988985460_91w",
+      "teacherId": "t_1780988795564_f1w",
+      "classId": "c1",
+      "subject": "Biology",
+      "periodsPerWeek": 5
+    },
+    {
+      "id": "a_1780989067835_g8j",
+      "teacherId": "t_1780988795564_f1w",
+      "classId": "c_1780986571434_8kr",
+      "subject": "Biology",
+      "periodsPerWeek": 5
+    }
+  ],
+  "timetable": [
+    {
+      "id": "slot_uyzzm0nq7",
+      "classId": "c1",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p1",
+      "day": 1
+    },
+    {
+      "id": "slot_scoo9kudy",
+      "classId": "c1",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p1",
+      "day": 2
+    },
+    {
+      "id": "slot_vbps69240",
+      "classId": "c1",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p1",
+      "day": 3
+    },
+    {
+      "id": "slot_e3dscgrln",
+      "classId": "c1",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p1",
+      "day": 4
+    },
+    {
+      "id": "slot_oie4mu27g",
+      "classId": "c1",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p1",
+      "day": 5
+    },
+    {
+      "id": "slot_ts8njlfss",
+      "classId": "c1",
+      "teacherId": "t1",
+      "subject": "Mathematics",
+      "periodId": "p2",
+      "day": 1
+    },
+    {
+      "id": "slot_3to9istv4",
+      "classId": "c1",
+      "teacherId": "t1",
+      "subject": "Mathematics",
+      "periodId": "p2",
+      "day": 2
+    },
+    {
+      "id": "slot_jtr0d1dwb",
+      "classId": "c1",
+      "teacherId": "t1",
+      "subject": "Mathematics",
+      "periodId": "p2",
+      "day": 3
+    },
+    {
+      "id": "slot_yggk3c5dz",
+      "classId": "c1",
+      "teacherId": "t1",
+      "subject": "Mathematics",
+      "periodId": "p2",
+      "day": 4
+    },
+    {
+      "id": "slot_gi715u1zr",
+      "classId": "c1",
+      "teacherId": "t4",
+      "subject": "English",
+      "periodId": "p4",
+      "day": 1
+    },
+    {
+      "id": "slot_t3eioi50z",
+      "classId": "c1",
+      "teacherId": "t4",
+      "subject": "English",
+      "periodId": "p4",
+      "day": 2
+    },
+    {
+      "id": "slot_zmka0iutr",
+      "classId": "c1",
+      "teacherId": "t4",
+      "subject": "English",
+      "periodId": "p4",
+      "day": 3
+    },
+    {
+      "id": "slot_pag9c00w2",
+      "classId": "c1",
+      "teacherId": "t4",
+      "subject": "English",
+      "periodId": "p4",
+      "day": 4
+    },
+    {
+      "id": "slot_ezihg7o81",
+      "classId": "c1",
+      "teacherId": "t2",
+      "subject": "Physics",
+      "periodId": "p5",
+      "day": 1
+    },
+    {
+      "id": "slot_4bsrw478s",
+      "classId": "c1",
+      "teacherId": "t2",
+      "subject": "Physics",
+      "periodId": "p5",
+      "day": 2
+    },
+    {
+      "id": "slot_n851z23sg",
+      "classId": "c1",
+      "teacherId": "t2",
+      "subject": "Physics",
+      "periodId": "p5",
+      "day": 3
+    },
+    {
+      "id": "slot_wxwuqur9z",
+      "classId": "c2",
+      "teacherId": "t1",
+      "subject": "Mathematics",
+      "periodId": "p1",
+      "day": 1
+    },
+    {
+      "id": "slot_neay79rkp",
+      "classId": "c2",
+      "teacherId": "t1",
+      "subject": "Mathematics",
+      "periodId": "p1",
+      "day": 2
+    },
+    {
+      "id": "slot_4ul6oqkww",
+      "classId": "c2",
+      "teacherId": "t1",
+      "subject": "Mathematics",
+      "periodId": "p1",
+      "day": 3
+    },
+    {
+      "id": "slot_cp5bssnh9",
+      "classId": "c2",
+      "teacherId": "t1",
+      "subject": "Mathematics",
+      "periodId": "p1",
+      "day": 4
+    },
+    {
+      "id": "slot_oo7e2zoz2",
+      "classId": "c2",
+      "teacherId": "t4",
+      "subject": "English",
+      "periodId": "p2",
+      "day": 1
+    },
+    {
+      "id": "slot_ink7xgng8",
+      "classId": "c2",
+      "teacherId": "t4",
+      "subject": "English",
+      "periodId": "p2",
+      "day": 2
+    },
+    {
+      "id": "slot_jk8yjnvev",
+      "classId": "c2",
+      "teacherId": "t4",
+      "subject": "English",
+      "periodId": "p2",
+      "day": 3
+    },
+    {
+      "id": "slot_ev4y3sh91",
+      "classId": "c2",
+      "teacherId": "t4",
+      "subject": "English",
+      "periodId": "p2",
+      "day": 4
+    },
+    {
+      "id": "slot_7ki6wanv3",
+      "classId": "c2",
+      "teacherId": "t3",
+      "subject": "Chemistry",
+      "periodId": "p4",
+      "day": 1
+    },
+    {
+      "id": "slot_o4ezs6faw",
+      "classId": "c2",
+      "teacherId": "t3",
+      "subject": "Chemistry",
+      "periodId": "p4",
+      "day": 2
+    },
+    {
+      "id": "slot_k3be3ses9",
+      "classId": "c2",
+      "teacherId": "t3",
+      "subject": "Chemistry",
+      "periodId": "p4",
+      "day": 3
+    },
+    {
+      "id": "slot_txkf3ku4t",
+      "classId": "c_1780986571434_8kr",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p2",
+      "day": 1
+    },
+    {
+      "id": "slot_ge13wg0rf",
+      "classId": "c_1780986571434_8kr",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p2",
+      "day": 2
+    },
+    {
+      "id": "slot_jgmcr0nfv",
+      "classId": "c_1780986571434_8kr",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p2",
+      "day": 3
+    },
+    {
+      "id": "slot_y73jcba9h",
+      "classId": "c_1780986571434_8kr",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p2",
+      "day": 4
+    },
+    {
+      "id": "slot_gns0ivz9s",
+      "classId": "c_1780986571434_8kr",
+      "teacherId": "t_1780988795564_f1w",
+      "subject": "Biology",
+      "periodId": "p2",
+      "day": 5
+    },
+    {
+      "id": "slot_1b58mfwae",
+      "classId": "c3",
+      "teacherId": "t2",
+      "subject": "Physics",
+      "periodId": "p1",
+      "day": 1
+    },
+    {
+      "id": "slot_aoe7x7bxd",
+      "classId": "c3",
+      "teacherId": "t2",
+      "subject": "Physics",
+      "periodId": "p1",
+      "day": 2
+    },
+    {
+      "id": "slot_qpyebcd7b",
+      "classId": "c3",
+      "teacherId": "t2",
+      "subject": "Physics",
+      "periodId": "p1",
+      "day": 3
+    },
+    {
+      "id": "slot_lf5z4crhu",
+      "classId": "c3",
+      "teacherId": "t3",
+      "subject": "Chemistry",
+      "periodId": "p2",
+      "day": 1
+    },
+    {
+      "id": "slot_gt6297i7q",
+      "classId": "c3",
+      "teacherId": "t3",
+      "subject": "Chemistry",
+      "periodId": "p2",
+      "day": 2
+    },
+    {
+      "id": "slot_fqq2hw03y",
+      "classId": "c3",
+      "teacherId": "t3",
+      "subject": "Chemistry",
+      "periodId": "p2",
+      "day": 3
+    }
+  ]
+}
